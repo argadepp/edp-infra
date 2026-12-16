@@ -14,18 +14,25 @@ permissions:
   contents: read
 
 jobs:
-  validate-and-plan:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.9.8
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
       - name: Validate inventory and Terraform configuration
         run: python -m edp_engine.cli validate
-      - name: Terraform plan
-        run: python -m edp_engine.cli plan
+
+      # Remote-state plan is intentionally performed after merge in the
+      # protected azure-deploy environment. Do not expose deploy credentials
+      # to pull_request code, including fork-originated pull requests.
