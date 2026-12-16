@@ -9,11 +9,11 @@ infrastructure:
         cloudVenue: azure
         cloudVenueEnv: dev
         subscription: d0001
-        tfaction: apply
+        tfaction: destroy
   sit:
     eastus2:
       aznetinfra:
         cloudVenue: azure
         cloudVenueEnv: sit
         subscription: s0001
-        tfaction: apply        
+        tfaction: destroy        
