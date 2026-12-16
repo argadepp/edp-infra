@@ -1,0 +1,31 @@
+name: EDP - PR validation
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "infrastructure.yaml"
+      - "infrastructure/**"
+      - "edp_engine/**"
+      - "requirements.txt"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Validate inventory and Terraform configuration
+        run: python -m edp_engine.cli validate
+      - name: Terraform plan
+        run: python -m edp_engine.cli plan
