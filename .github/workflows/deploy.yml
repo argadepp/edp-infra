@@ -23,6 +23,8 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     environment: azure-deploy
+    outputs:
+      destroy_required: ${{ steps.inventory.outputs.destroy_required }}
     permissions:
       contents: read
       id-token: write
@@ -31,7 +33,6 @@ jobs:
       ARM_USE_AZUREAD: "true"
       ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      # This is the subscription that contains the shared Terraform state.
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
     steps:
@@ -47,6 +48,26 @@ jobs:
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt
+
+      - name: Detect inventory action
+        id: inventory
+        run: |
+          python - <<'PY'
+          import os
+          import yaml
+          with open("infrastructure.yaml", encoding="utf-8") as f:
+              config = yaml.safe_load(f)
+          actions = {
+              str(meta.get("tfaction", "")).lower()
+              for regions in config["infrastructure"].values()
+              for deployments in regions.values()
+              for meta in deployments.values()
+          }
+          if not actions or not actions.issubset({"plan", "apply", "destroy"}):
+              raise SystemExit(f"Unsupported inventory actions: {sorted(actions)}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"destroy_required={'true' if 'destroy' in actions else 'false'}\\n")
+          PY
 
       - name: Validate inventory and Terraform configuration
         run: python -m edp_engine.cli validate
@@ -81,10 +102,16 @@ jobs:
   approval:
     runs-on: ubuntu-latest
     needs: plan
-    environment: terraform-apply-approval
+    environment:
+      name: ${{ needs.plan.outputs.destroy_required == 'true' && 'terraform-destroy-approval' || 'terraform-apply-approval' }}
     steps:
       - name: Approval granted
-        run: echo "Terraform apply approved."
+        run: |
+          if [ "${{ needs.plan.outputs.destroy_required }}" = "true" ]; then
+            echo "Terraform DESTROY approved for all inventory entries."
+          else
+            echo "Terraform apply approved."
+          fi
 
   apply:
     runs-on: ubuntu-latest
@@ -135,9 +162,11 @@ jobs:
       - name: Terraform apply approved plans
         env:
           EDP_ALLOW_APPLY: "true"
+          EDP_ALLOW_DESTROY: "true"
         run: python -m edp_engine.cli apply
 
       - name: Create tag after successful deployment
+        if: needs.plan.outputs.destroy_required != 'true'
         run: |
           set -euo pipefail
           TAG="edp-deploy-${GITHUB_SHA::7}"
