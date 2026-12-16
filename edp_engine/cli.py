@@ -76,7 +76,7 @@ def resolve_entries():
                     if not (path / filename).is_file():
                         raise FileNotFoundError(f"{filename} missing in {path.relative_to(ROOT)}")
                 action = str(meta["tfaction"]).lower()
-                if action not in ("plan", "apply"):
+                if action not in ("plan", "apply", "destroy"):
                     raise ValueError(f"Unsupported tfaction {action!r}")
                 entries.append(
                     (path, action, str(env), alias, subscription_id, str(region), str(name))
@@ -88,8 +88,7 @@ def run(command: list[str], cwd: Path, subscription_id: str | None = None):
     print("+", " ".join(command), flush=True)
     child_env = os.environ.copy()
     if subscription_id:
-        # Provider-level target subscription. ARM_SUBSCRIPTION_ID remains the
-        # subscription hosting the shared Terraform state backend.
+        # ARM_SUBSCRIPTION_ID remains the subscription hosting the shared Terraform state.
         child_env["TF_VAR_subscription_id"] = subscription_id
     subprocess.run(command, cwd=cwd, env=child_env, check=True)
 
@@ -107,8 +106,12 @@ def main():
             if not entries:
                 raise ValueError(f"Deployment {args.deployment!r} not found")
 
-        if args.command == "apply" and os.getenv("EDP_ALLOW_APPLY") != "true":
-            raise RuntimeError("Apply is disabled outside the protected deploy workflow")
+        if args.command == "apply":
+            actions = {item[1] for item in entries}
+            if "destroy" in actions and os.getenv("EDP_ALLOW_DESTROY") != "true":
+                raise RuntimeError("Destroy is disabled: protected destroy approval is required")
+            if "apply" in actions and os.getenv("EDP_ALLOW_APPLY") != "true":
+                raise RuntimeError("Apply is disabled outside the protected deploy workflow")
 
         for path, action, env, alias, subscription_id, region, name in entries:
             print(
@@ -126,14 +129,12 @@ def main():
                 run(["terraform", "fmt", "-check"], path)
                 run(["terraform", "init", "-input=false"], path)
                 run(["terraform", "validate"], path, subscription_id)
-                run([
-                    "terraform", "plan", "-input=false",
-                    "-lock-timeout=5m", "-out=tfplan"
-                ], path, subscription_id)
-                continue
-
-            if action != "apply":
-                print(f"Skipping {name}: tfaction is '{action}', not 'apply'.")
+                plan_command = [
+                    "terraform", "plan", "-input=false", "-lock-timeout=5m", "-out=tfplan"
+                ]
+                if action == "destroy":
+                    plan_command.insert(2, "-destroy")
+                run(plan_command, path, subscription_id)
                 continue
 
             plan_file = path / "tfplan"
@@ -142,17 +143,13 @@ def main():
                 raise FileNotFoundError(
                     f"Provider lock file not found for {name}; the plan artifact must include .terraform.lock.hcl"
                 )
-            # Reinstall the exact provider versions selected during planning.
-            # The lock file is restored from the same plan artifact before init.
             run(["terraform", "init", "-input=false"], path, subscription_id)
-
             if not plan_file.is_file():
                 raise FileNotFoundError(
                     f"Saved plan not found for {name}; run the plan command first"
                 )
             run([
-                "terraform", "apply", "-input=false",
-                "-lock-timeout=5m", "tfplan"
+                "terraform", "apply", "-input=false", "-lock-timeout=5m", "tfplan"
             ], path, subscription_id)
 
         return 0
