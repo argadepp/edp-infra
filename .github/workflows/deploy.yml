@@ -66,7 +66,7 @@ jobs:
           if not actions or not actions.issubset({"plan", "apply", "destroy"}):
               raise SystemExit(f"Unsupported inventory actions: {sorted(actions)}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"destroy_required={'true' if 'destroy' in actions else 'false'}\\n")
+  out.write("destroy_required=" + ("true" if "destroy" in actions else "false") + chr(10))
           PY
 
       - name: Validate inventory and Terraform configuration
