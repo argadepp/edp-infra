@@ -137,6 +137,15 @@ def main():
                 continue
 
             plan_file = path / "tfplan"
+            lock_file = path / ".terraform.lock.hcl"
+            if not lock_file.is_file():
+                raise FileNotFoundError(
+                    f"Provider lock file not found for {name}; the plan artifact must include .terraform.lock.hcl"
+                )
+            # Reinstall the exact provider versions selected during planning.
+            # The lock file is restored from the same plan artifact before init.
+            run(["terraform", "init", "-input=false"], path, subscription_id)
+
             if not plan_file.is_file():
                 raise FileNotFoundError(
                     f"Saved plan not found for {name}; run the plan command first"
