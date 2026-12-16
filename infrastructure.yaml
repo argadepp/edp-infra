@@ -1,8 +1,11 @@
+subscriptions:
+  d0001: "446286ff-a3ca-407c-86d9-732cbfd371c4" # Existing dev subscription
+
 infrastructure:
   dev:
     eastus2:
       aznetinfra:
         cloudVenue: azure
         cloudVenueEnv: dev
-        subscription: sub-id # Replace with the real Azure subscription ID
+        subscription: d0001
         tfaction: apply
