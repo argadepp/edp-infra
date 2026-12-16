@@ -61,11 +61,17 @@ jobs:
       - name: Terraform plan
         run: python -m edp_engine.cli plan
 
+      - name: Package saved Terraform plans
+        run: |
+          set -euo pipefail
+          find infrastructure -name tfplan -type f -print -quit | grep -q .
+          tar -czf terraform-plans.tgz --wildcards 'infrastructure/**/tfplan'
+
       - name: Upload saved Terraform plans
         uses: actions/upload-artifact@v4
         with:
           name: terraform-plans
-          path: infrastructure/**/tfplan
+          path: terraform-plans.tgz
           if-no-files-found: error
           retention-days: 1
 
@@ -112,6 +118,9 @@ jobs:
         with:
           name: terraform-plans
           path: .
+
+      - name: Restore saved Terraform plans
+        run: tar -xzf terraform-plans.tgz
 
       - name: Azure login using OIDC
         uses: azure/login@v2
