@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           find infrastructure -name tfplan -type f -print -quit | grep -q .
-          tar -czf terraform-plans.tgz --wildcards 'infrastructure/**/tfplan'
+          find infrastructure -type f -name tfplan -print0 | tar --null -czf terraform-plans.tgz --files-from -
 
       - name: Upload saved Terraform plans
         uses: actions/upload-artifact@v4
