@@ -1,5 +1,5 @@
 variable "subscription_id" {
-  description = "Target Azure subscription ID"
+  description = "Resolved target Azure subscription ID (from EDP subscription alias)"
   type        = string
 }
 variable "location" {

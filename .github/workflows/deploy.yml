@@ -15,15 +15,82 @@ concurrency:
   group: edp-deployment
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
-  deploy:
+  plan:
     runs-on: ubuntu-latest
+    environment: azure-deploy
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      # This is the subscription that contains the shared Terraform state.
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate inventory and Terraform configuration
+        run: python -m edp_engine.cli validate
+
+      - name: Azure login using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Terraform plan
+        run: python -m edp_engine.cli plan
+
+      - name: Package saved Terraform plans
+        run: |
+          set -euo pipefail
+          find infrastructure -name tfplan -type f -print -quit | grep -q .
+          tar -czf terraform-plans.tgz --wildcards 'infrastructure/**/tfplan'
+
+      - name: Upload saved Terraform plans
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plans
+          path: terraform-plans.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  approval:
+    runs-on: ubuntu-latest
+    needs: plan
+    environment: terraform-apply-approval
+    steps:
+      - name: Approval granted
+        run: echo "Terraform apply approved."
+
+  apply:
+    runs-on: ubuntu-latest
+    needs: [plan, approval]
     environment: azure-deploy
     permissions:
       contents: write
       id-token: write
     env:
-      # Terraform azurerm backend and provider OIDC configuration.
       ARM_USE_OIDC: "true"
       ARM_USE_AZUREAD: "true"
       ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
@@ -46,11 +113,15 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      - name: Validate inventory and Terraform configuration
-        run: python -m edp_engine.cli validate
+      - name: Download reviewed Terraform plans
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plans
+          path: .
 
-      # Keep this for Azure CLI operations/diagnostics. Terraform itself is
-      # explicitly configured to use OIDC, not Azure CLI authentication.
+      - name: Restore saved Terraform plans
+        run: tar -xzf terraform-plans.tgz
+
       - name: Azure login using OIDC
         uses: azure/login@v2
         with:
@@ -58,10 +129,7 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Terraform plan
-        run: python -m edp_engine.cli plan
-
-      - name: Terraform apply saved plan
+      - name: Terraform apply approved plans
         env:
           EDP_ALLOW_APPLY: "true"
         run: python -m edp_engine.cli apply

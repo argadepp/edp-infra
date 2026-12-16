@@ -1,5 +1,4 @@
-# Replace this sample value and the matching subscription field in infrastructure.yaml.
-subscription_id     = "446286ff-a3ca-407c-86d9-732cbfd371c4"
+# subscription_id is injected by the EDP engine from the alias mapping.
 location            = "eastus2"
 resource_group_name = "rg-edp-dev-eastus2"
 vnet_name           = "vnet-edp-dev-eastus2"
