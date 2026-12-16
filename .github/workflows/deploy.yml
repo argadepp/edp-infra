@@ -1,0 +1,58 @@
+name: EDP - deploy merged infrastructure
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "infrastructure.yaml"
+      - "infrastructure/**"
+      - "edp_engine/**"
+      - "requirements.txt"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: edp-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: azure-deploy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Validate inventory
+        run: python -m edp_engine.cli validate
+      - name: Azure login using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Terraform plan
+        run: python -m edp_engine.cli plan
+      - name: Terraform apply
+        env:
+          EDP_ALLOW_APPLY: "true"
+        run: python -m edp_engine.cli apply
+      - name: Create tag after successful deployment
+        run: |
+          set -euo pipefail
+          TAG="edp-deploy-${GITHUB_SHA::7}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Successful EDP deployment for commit $GITHUB_SHA"
+          git push origin "$TAG"
