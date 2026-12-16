@@ -1,0 +1,8 @@
+infrastructure:
+  dev:
+    eastus2:
+      aznetinfra:
+        cloudVenue: azure
+        cloudVenueEnv: dev
+        subscription: sub-id # Replace with the real Azure subscription ID
+        tfaction: apply
