@@ -49,7 +49,7 @@ def resolve_entries():
                 path = (INFRA_ROOT / str(env) / subscription / str(region) / str(name)).resolve()
                 if INFRA_ROOT not in path.parents:
                     raise ValueError(f"Path escapes infrastructure/: {path}")
-                for filename in ("main.tf", "terraform.tfvars", "backend.tf"):
+                for filename in ("main.tf", "terraform.tfvars", "backend.tf", "providers.tf"):
                     if not (path / filename).is_file():
                         raise FileNotFoundError(f"{filename} missing in {path.relative_to(ROOT)}")
                 action = str(meta["tfaction"]).lower()
@@ -71,28 +71,51 @@ def main():
     parser.add_argument("command", choices=("validate", "plan", "apply"))
     parser.add_argument("--deployment")
     args = parser.parse_args()
+
     try:
         entries = resolve_entries()
         if args.deployment:
             entries = [item for item in entries if item[5] == args.deployment]
             if not entries:
                 raise ValueError(f"Deployment {args.deployment!r} not found")
+
+        if args.command == "apply" and os.getenv("EDP_ALLOW_APPLY") != "true":
+            raise RuntimeError("Apply is disabled outside the protected deploy workflow")
+
         for path, action, env, subscription, region, name in entries:
-            print(f"=== {args.command}: {env}/{subscription}/{region}/{name} ===")
+            print(f"=== {args.command}: {env}/{subscription}/{region}/{name} (tfaction={action}) ===")
+
             if args.command == "validate":
                 run(["terraform", "fmt", "-check"], path)
                 run(["terraform", "init", "-backend=false", "-input=false"], path)
                 run(["terraform", "validate"], path)
-            elif args.command == "plan":
+                continue
+
+            if args.command == "plan":
                 run(["terraform", "fmt", "-check"], path)
                 run(["terraform", "init", "-input=false"], path)
                 run(["terraform", "validate"], path)
-                run(["terraform", "plan", "-input=false", "-lock-timeout=5m", "-out=tfplan"], path)
-            else:
-                if os.getenv("EDP_ALLOW_APPLY") != "true":
-                    raise RuntimeError("Apply is disabled outside the protected deploy workflow")
-                run(["terraform", "init", "-input=false"], path)
-                run(["terraform", "apply", "-input=false", "-auto-approve", "-lock-timeout=5m"], path)
+                run([
+                    "terraform", "plan", "-input=false",
+                    "-lock-timeout=5m", "-out=tfplan"
+                ], path)
+                continue
+
+            if action != "apply":
+                print(f"Skipping {name}: tfaction is '{action}', not 'apply'.")
+                continue
+
+            plan_file = path / "tfplan"
+            if not plan_file.is_file():
+                raise FileNotFoundError(
+                    f"Saved plan not found for {name}; run the plan command first"
+                )
+            # Apply exactly the reviewed plan produced in the preceding job step.
+            run([
+                "terraform", "apply", "-input=false",
+                "-lock-timeout=5m", "tfplan"
+            ], path)
+
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError, RuntimeError) as exc:
         print(f"EDP ERROR: {exc}", file=sys.stderr)
