@@ -95,14 +95,12 @@ def main():
                 run(["terraform", "fmt", "-check"], path)
                 run(["terraform", "init", "-input=false"], path)
                 run(["terraform", "validate"], path)
-                if action in ("plan", "apply"):
-                    run([
-                        "terraform", "plan", "-input=false",
-                        "-lock-timeout=5m", "-out=tfplan"
-                    ], path)
+                run([
+                    "terraform", "plan", "-input=false",
+                    "-lock-timeout=5m", "-out=tfplan"
+                ], path)
                 continue
 
-            # Apply only entries explicitly marked tfaction: apply.
             if action != "apply":
                 print(f"Skipping {name}: tfaction is '{action}', not 'apply'.")
                 continue
@@ -112,11 +110,9 @@ def main():
                 raise FileNotFoundError(
                     f"Saved plan not found for {name}; run the plan command first"
                 )
+            # Apply exactly the reviewed plan produced in the preceding job step.
             run([
-                "terraform", "init", "-input=false"
-            ], path)
-            run([
-                "terraform", "apply", "-input=false", "-auto-approve",
+                "terraform", "apply", "-input=false",
                 "-lock-timeout=5m", "tfplan"
             ], path)
 
