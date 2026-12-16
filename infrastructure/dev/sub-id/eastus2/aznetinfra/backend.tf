@@ -8,6 +8,5 @@ terraform {
     # Authenticate through GitHub Actions OIDC and Entra ID.
     use_oidc         = true
     use_azuread_auth = true
-    use_cli          = false
   }
 }
