@@ -8,6 +8,7 @@ on:
       - "infrastructure/**"
       - "edp_engine/**"
       - "requirements.txt"
+      - "requirements-dev.txt"
       - ".github/workflows/**"
   workflow_dispatch:
 
@@ -20,7 +21,50 @@ permissions:
   id-token: write
 
 jobs:
+  quality:
+    name: Code quality and security scans
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install quality tools and application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Python lint
+        run: ruff check edp_engine
+
+      - name: Python formatting check
+        run: ruff format --check edp_engine
+
+      - name: Python security scan
+        run: bandit -r edp_engine -ll
+
+      - name: Dependency vulnerability scan
+        run: pip-audit -r requirements.txt
+
+      - name: YAML lint
+        run: yamllint -d relaxed infrastructure.yaml .github/workflows
+
+      - name: Terraform formatting check
+        run: terraform fmt -check -recursive infrastructure
+
+      - name: Terraform IaC security scan
+        run: checkov -d infrastructure --framework terraform --compact
+
   plan:
+    needs: quality
     runs-on: ubuntu-latest
     environment: azure-deploy
     outputs:
