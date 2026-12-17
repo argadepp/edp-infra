@@ -21,7 +21,7 @@ UUID_PATTERN = re.compile(
 def load_config() -> dict[str, Any]:
     data = yaml.safe_load((ROOT / "infrastructure.yaml").read_text(encoding="utf-8"))
     if not isinstance(data, dict):
-        raise ValueError("infrastructure.yaml must contain a YAML mapping")
+        raise TypeError("infrastructure.yaml must contain a YAML mapping")
     subscriptions = data.get("subscriptions")
     infrastructure = data.get("infrastructure")
     if not isinstance(subscriptions, dict) or not subscriptions:
@@ -42,13 +42,13 @@ def resolve_entries():
     entries = []
     for env, regions in config["infrastructure"].items():
         if not isinstance(regions, dict):
-            raise ValueError(f"infrastructure.{env} must be a mapping")
+            raise TypeError(f"infrastructure.{env} must be a mapping")
         for region, deployments in regions.items():
             if not isinstance(deployments, dict):
-                raise ValueError(f"infrastructure.{env}.{region} must be a mapping")
+                raise TypeError(f"infrastructure.{env}.{region} must be a mapping")
             for name, meta in deployments.items():
                 if not isinstance(meta, dict):
-                    raise ValueError(f"Metadata for {env}/{region}/{name} must be a mapping")
+                    raise TypeError(f"Metadata for {env}/{region}/{name} must be a mapping")
                 required = ("cloudVenue", "cloudVenueEnv", "subscription", "tfaction")
                 missing = [key for key in required if not meta.get(key)]
                 if missing:
@@ -153,7 +153,7 @@ def main():
             ], path, subscription_id)
 
         return 0
-    except (OSError, ValueError, subprocess.CalledProcessError, RuntimeError) as exc:
+    except (OSError, TypeError, ValueError, subprocess.CalledProcessError, RuntimeError) as exc:
         print(f"EDP ERROR: {exc}", file=sys.stderr)
         return 1
 
