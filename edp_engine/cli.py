@@ -32,7 +32,9 @@ def load_config() -> dict[str, Any]:
         if not SAFE_SEGMENT.fullmatch(str(alias)):
             raise ValueError(f"Unsafe subscription alias: {alias!r}")
         if not UUID_PATTERN.fullmatch(str(subscription_id)):
-            raise ValueError(f"Subscription {alias!r} must map to a valid Azure subscription UUID")
+            raise ValueError(
+                f"Subscription {alias!r} must map to a valid Azure subscription UUID"
+            )
     return data
 
 
@@ -48,15 +50,23 @@ def resolve_entries():
                 raise TypeError(f"infrastructure.{env}.{region} must be a mapping")
             for name, meta in deployments.items():
                 if not isinstance(meta, dict):
-                    raise TypeError(f"Metadata for {env}/{region}/{name} must be a mapping")
+                    raise TypeError(
+                        f"Metadata for {env}/{region}/{name} must be a mapping"
+                    )
                 required = ("cloudVenue", "cloudVenueEnv", "subscription", "tfaction")
                 missing = [key for key in required if not meta.get(key)]
                 if missing:
-                    raise ValueError(f"{env}/{region}/{name}: missing {', '.join(missing)}")
+                    raise ValueError(
+                        f"{env}/{region}/{name}: missing {', '.join(missing)}"
+                    )
                 if str(meta["cloudVenue"]).lower() != "azure":
-                    raise ValueError("This version currently supports cloudVenue: azure only")
+                    raise ValueError(
+                        "This version currently supports cloudVenue: azure only"
+                    )
                 if meta["cloudVenueEnv"] != env:
-                    raise ValueError(f"{env}/{region}/{name}: cloudVenueEnv must equal environment")
+                    raise ValueError(
+                        f"{env}/{region}/{name}: cloudVenueEnv must equal environment"
+                    )
 
                 alias = str(meta["subscription"])
                 if alias not in subscriptions:
@@ -69,17 +79,34 @@ def resolve_entries():
                     if not SAFE_SEGMENT.fullmatch(part):
                         raise ValueError(f"Unsafe path component: {part!r}")
 
-                path = (INFRA_ROOT / str(env) / alias / str(region) / str(name)).resolve()
+                path = (
+                    INFRA_ROOT / str(env) / alias / str(region) / str(name)
+                ).resolve()
                 if INFRA_ROOT not in path.parents:
                     raise ValueError(f"Path escapes infrastructure/: {path}")
-                for filename in ("main.tf", "terraform.tfvars", "backend.tf", "providers.tf"):
+                for filename in (
+                    "main.tf",
+                    "terraform.tfvars",
+                    "backend.tf",
+                    "providers.tf",
+                ):
                     if not (path / filename).is_file():
-                        raise FileNotFoundError(f"{filename} missing in {path.relative_to(ROOT)}")
+                        raise FileNotFoundError(
+                            f"{filename} missing in {path.relative_to(ROOT)}"
+                        )
                 action = str(meta["tfaction"]).lower()
                 if action not in ("plan", "apply", "destroy"):
                     raise ValueError(f"Unsupported tfaction {action!r}")
                 entries.append(
-                    (path, action, str(env), alias, subscription_id, str(region), str(name))
+                    (
+                        path,
+                        action,
+                        str(env),
+                        alias,
+                        subscription_id,
+                        str(region),
+                        str(name),
+                    )
                 )
     return entries
 
@@ -109,9 +136,13 @@ def main():
         if args.command == "apply":
             actions = {item[1] for item in entries}
             if "destroy" in actions and os.getenv("EDP_ALLOW_DESTROY") != "true":
-                raise RuntimeError("Destroy is disabled: protected destroy approval is required")
+                raise RuntimeError(
+                    "Destroy is disabled: protected destroy approval is required"
+                )
             if "apply" in actions and os.getenv("EDP_ALLOW_APPLY") != "true":
-                raise RuntimeError("Apply is disabled outside the protected deploy workflow")
+                raise RuntimeError(
+                    "Apply is disabled outside the protected deploy workflow"
+                )
 
         for path, action, env, alias, subscription_id, region, name in entries:
             print(
@@ -130,7 +161,11 @@ def main():
                 run(["terraform", "init", "-input=false"], path)
                 run(["terraform", "validate"], path, subscription_id)
                 plan_command = [
-                    "terraform", "plan", "-input=false", "-lock-timeout=5m", "-out=tfplan"
+                    "terraform",
+                    "plan",
+                    "-input=false",
+                    "-lock-timeout=5m",
+                    "-out=tfplan",
                 ]
                 if action == "destroy":
                     plan_command.insert(2, "-destroy")
@@ -148,12 +183,20 @@ def main():
                 raise FileNotFoundError(
                     f"Saved plan not found for {name}; run the plan command first"
                 )
-            run([
-                "terraform", "apply", "-input=false", "-lock-timeout=5m", "tfplan"
-            ], path, subscription_id)
+            run(
+                ["terraform", "apply", "-input=false", "-lock-timeout=5m", "tfplan"],
+                path,
+                subscription_id,
+            )
 
         return 0
-    except (OSError, TypeError, ValueError, subprocess.CalledProcessError, RuntimeError) as exc:
+    except (
+        OSError,
+        TypeError,
+        ValueError,
+        subprocess.CalledProcessError,
+        RuntimeError,
+    ) as exc:
         print(f"EDP ERROR: {exc}", file=sys.stderr)
         return 1
 
