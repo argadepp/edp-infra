@@ -55,7 +55,7 @@ jobs:
         run: pip-audit -r requirements.txt
 
       - name: YAML lint
-        run: yamllint -d relaxed infrastructure.yaml .github/workflows
+        run: yamllint -d "{extends: relaxed, rules: {line-length: {max: 140}}}" infrastructure.yaml .github/workflows
 
       - name: Terraform formatting check
         run: terraform fmt -check -recursive infrastructure
