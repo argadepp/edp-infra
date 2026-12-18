@@ -1,6 +1,3 @@
-subscriptions:
-  d0001: "446286ff-a3ca-407c-86d9-732cbfd371c4" # Existing dev subscription
-  s0001: "a91d522f-fc57-41b1-8557-1ccba8b5a49e" # Sit sub id
 
 infrastructure:
   dev:
@@ -9,11 +6,11 @@ infrastructure:
         cloudVenue: azure
         cloudVenueEnv: dev
         subscription: d0001
-        tfaction: destroy
-  sit:
-    eastus2:
-      aznetinfra:
-        cloudVenue: azure
-        cloudVenueEnv: sit
-        subscription: s0001
-        tfaction: destroy
+        tfaction: apply
+  # sit:
+  #   eastus2:
+  #     aznetinfra:
+  #       cloudVenue: azure
+  #       cloudVenueEnv: sit
+  #       subscription: s0001
+  #       tfaction: destroy        
