@@ -1,4 +1,3 @@
-
 infrastructure:
   dev:
     eastus2:
@@ -13,4 +12,4 @@ infrastructure:
   #       cloudVenue: azure
   #       cloudVenueEnv: sit
   #       subscription: s0001
-  #       tfaction: destroy        
+  #       tfaction: destroy
