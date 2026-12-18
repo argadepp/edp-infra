@@ -25,8 +25,13 @@ resource "azurerm_subnet" "this" {
   address_prefixes     = each.value.address_prefixes
 }
 
-resource "azurerm_subnet_network_security_group_association" "this" {
-  for_each                  = azurerm_subnet.this
-  subnet_id                 = each.value.id
-  network_security_group_id = azurerm_network_security_group.this[each.key].id
+# Keep associations explicit so Checkov can resolve each subnet-to-NSG edge.
+resource "azurerm_subnet_network_security_group_association" "app" {
+  subnet_id                 = azurerm_subnet.this["snet-app"].id
+  network_security_group_id = azurerm_network_security_group.this["snet-app"].id
+}
+
+resource "azurerm_subnet_network_security_group_association" "private" {
+  subnet_id                 = azurerm_subnet.this["snet-private"].id
+  network_security_group_id = azurerm_network_security_group.this["snet-private"].id
 }
